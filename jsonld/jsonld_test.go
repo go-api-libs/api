@@ -68,7 +68,7 @@ func TestDecodeAll_Invalid(t *testing.T) {
 		`<script type="application/ld+json">{"a":</script>`,
 		`<script type="application/ld+json"></script>`,
 		`<script type="application/ld+json">{} {}</script>`,
-		`<script type="application/ld+json">{"@type":"cut off"}`,
+		`<script type="application/ld+json">{"@type":"cut o`,
 	} {
 		var got []thing
 		if err := jsonld.DecodeAll(strings.NewReader(html), &got); err == nil {

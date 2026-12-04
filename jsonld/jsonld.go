@@ -46,6 +46,8 @@ func Each(r io.Reader, f func(dec *jsontext.Decoder) error, opts ...jsontext.Opt
 			}
 
 			i++
+		case html.TextToken, html.EndTagToken, html.SelfClosingTagToken, html.CommentToken, html.DoctypeToken:
+			// the rest of the page, which holds no JSON-LD
 		}
 	}
 }

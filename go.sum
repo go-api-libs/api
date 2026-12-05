@@ -1,7 +1,7 @@
 cloud.google.com/go v0.123.0 h1:2NAUJwPR47q+E35uaJeYoNhuNEM9kM8SjgRgdeOJUSE=
 cloud.google.com/go v0.123.0/go.mod h1:xBoMV08QcqUGuPW65Qfm1o9Y4zKZBpGS+7bImXLTAZU=
-github.com/MarkRosemaker/cassette v0.0.0-20261205110208-5cff963e7b15 h1:nIgDRJeQuyYuscqK05dMQbQ3fkPKjrw56Wy3Y0JnhNo=
-github.com/MarkRosemaker/cassette v0.0.0-20261205110208-5cff963e7b15/go.mod h1:fOxTx4Q+Jk+HdahPefmz9zRkYLx30WQ2muFJXH3gZfw=
+github.com/MarkRosemaker/cassette v0.0.0-20261205222446-931d1349e84f h1:0kHt4T3uCYx6BbeOjahMMJB6uR8eXQnKm1QC20vQ1K8=
+github.com/MarkRosemaker/cassette v0.0.0-20261205222446-931d1349e84f/go.mod h1:fOxTx4Q+Jk+HdahPefmz9zRkYLx30WQ2muFJXH3gZfw=
 github.com/MarkRosemaker/jsonutil v0.0.0-20261205110129-a1bbddd8d86c h1:18dHl/dWvA2N/3Xu/B2fbUpVE+9rnz0mQEOR4aTcorI=
 github.com/MarkRosemaker/jsonutil v0.0.0-20261205110129-a1bbddd8d86c/go.mod h1:SzjJlgYFlzpbFGvUUoQgfEsWlbai63bvhDPK8J0MNYM=
 github.com/google/go-cmp v0.7.0 h1:wk8382ETsv4JYUZwIsn6YpYiWiBsYLSJiTsyBybVuN8=

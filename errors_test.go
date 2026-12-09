@@ -38,7 +38,7 @@ func TestError(t *testing.T) {
 
 		if !errors.As(err, &decErr) {
 			t.Fatalf("expected error to be %T, got %T", decErr, err)
-		} else if decErr.Err != underlying {
+		} else if !errors.Is(decErr.Err, underlying) {
 			t.Fatalf("expected error to be %v, got %v", underlying, decErr.Err)
 		}
 	})
@@ -57,16 +57,20 @@ func TestError(t *testing.T) {
 	})
 
 	t.Run("api.NewErrCustom", func(t *testing.T) {
+		const want = `418 I'm a teapot: test error`
+
 		apiErr := &api.Error{}
-		if err := api.NewErrCustom(rsp, underlying); err == nil {
+
+		switch err := api.NewErrCustom(rsp, underlying); {
+		case err == nil:
 			t.Fatal("expected error")
-		} else if want := `418 I'm a teapot: test error`; err.Error() != want {
+		case err.Error() != want:
 			t.Fatalf("expected error to be %s, got: %s", want, err)
-		} else if !errors.Is(err, underlying) {
+		case !errors.Is(err, underlying):
 			t.Fatalf("expected error to be %v, got %v", underlying, err)
-		} else if !errors.As(err, &apiErr) {
+		case !errors.As(err, &apiErr):
 			t.Fatalf("expected error to be api.Error, got %v", err)
-		} else if !apiErr.IsCustom {
+		case !apiErr.IsCustom:
 			t.Fatalf("expected error to be custom, got %v", apiErr.IsCustom)
 		}
 	})

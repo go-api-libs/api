@@ -36,7 +36,7 @@ func TestDecodedAsSent(t *testing.T) {
 		{"a tag the body leaves out", page{ID: "a", Filter: map[string]any{"type": "date", "date": map[string]any{"equals": "today"}}}, `{"id":"a","filter":{"date":{"equals":"today"}}}`},
 		{"arrays alike", page{ID: "a", Tags: []string{"x", "y"}}, `{"id":"a","tags":["x","y"]}`},
 	} {
-		if f := run(func(tb testing.TB) { apitest.DecodedAsSent(tb, "Op", tc.out, []byte(tc.body), opts) }); len(f.errs) > 0 {
+		if f := run(func(tb *fakeT) { apitest.DecodedAsSent(tb, "Op", tc.out, []byte(tc.body), opts) }); len(f.errs) > 0 {
 			t.Errorf("%s: %q", tc.name, f.errs)
 		}
 	}
@@ -57,17 +57,17 @@ func TestDecodedAsSent(t *testing.T) {
 		{"another time", page{ID: "a", Created: "2026-01-02T03:04:05Z"}, `{"id":"a","created":"2026-01-02T03:04:06Z"}`, `"/created"`},
 		{"another UUID", page{ID: "6344e926-0f5a-4c3e-9b1a-2d1c3b4a5f6e"}, `{"id":"6344e926-0f5a-4c3e-9b1a-2d1c3b4a5f6f"}`, `"/id"`},
 	} {
-		f := run(func(tb testing.TB) { apitest.DecodedAsSent(tb, "Op", tc.out, []byte(tc.body), opts) })
+		f := run(func(tb *fakeT) { apitest.DecodedAsSent(tb, "Op", tc.out, []byte(tc.body), opts) })
 		if !f.failed("Op: decoded something else than was sent, at " + tc.at) {
 			t.Errorf("%s: got %q, want a failure at %s", tc.name, f.errs, tc.at)
 		}
 	}
 
-	if f := run(func(tb testing.TB) { apitest.DecodedAsSent(tb, "Op", make(chan int), []byte(`{}`), opts) }); !f.failed("Op: encoding what was decoded") {
+	if f := run(func(tb *fakeT) { apitest.DecodedAsSent(tb, "Op", make(chan int), []byte(`{}`), opts) }); !f.failed("Op: encoding what was decoded") {
 		t.Errorf("what does not encode: got %q", f.errs)
 	}
 
-	if f := run(func(tb testing.TB) { apitest.DecodedAsSent(tb, "Op", page{}, []byte(`{`), opts) }); !f.failed("Op: the recorded body") {
+	if f := run(func(tb *fakeT) { apitest.DecodedAsSent(tb, "Op", page{}, []byte(`{`), opts) }); !f.failed("Op: the recorded body") {
 		t.Errorf("a recorded body that does not parse: got %q", f.errs)
 	}
 }

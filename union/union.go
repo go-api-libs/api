@@ -689,6 +689,8 @@ func ChooseVariants(raw jsontext.Value, discriminator string, variants []Variant
 // TagNeed is how an alternative needs a member of its own.
 type TagNeed int
 
+// The needs a member can have: TagOptional may be left out, TagRequired must be there, and TagRequiredOrNull must be
+// there but may be null.
 const (
 	TagOptional TagNeed = iota
 	TagRequired

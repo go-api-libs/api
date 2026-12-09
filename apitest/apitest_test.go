@@ -59,7 +59,7 @@ func (f *fakeT) Fatalf(format string, args ...any) {
 func (f *fakeT) Fatal(args ...any) { f.Fatalf("%s", fmt.Sprint(args...)) }
 
 // run runs fn with a fakeT, then its cleanups, and returns what failed.
-func run(fn func(t testing.TB)) *fakeT {
+func run(fn func(t *fakeT)) *fakeT {
 	f := &fakeT{}
 	done := make(chan struct{})
 
@@ -152,7 +152,7 @@ func TestWithUnknownMember(t *testing.T) {
 		t.Errorf("empty: got %s", got)
 	}
 
-	if f := run(func(t testing.TB) { apitest.WithUnknownMember(t, make(chan int), json.DefaultOptionsV2()) }); !f.fatal {
+	if f := run(func(t *fakeT) { apitest.WithUnknownMember(t, make(chan int), json.DefaultOptionsV2()) }); !f.fatal {
 		t.Error("what does not encode: no failure")
 	}
 }
@@ -162,7 +162,7 @@ func TestMustDecode(t *testing.T) {
 		t.Errorf("got %+v", got)
 	}
 
-	f := run(func(t testing.TB) { apitest.MustDecode[item](t, `{"id":1}`, json.DefaultOptionsV2()) })
+	f := run(func(t *fakeT) { apitest.MustDecode[item](t, `{"id":1}`, json.DefaultOptionsV2()) })
 	if !f.fatal || !f.failed(`decoding {"id":1}`) || !f.semantic() {
 		t.Errorf("what does not decode: got %q", f.errs)
 	}
@@ -220,7 +220,7 @@ func TestRoundTrip(t *testing.T) {
 
 	apitest.RoundTrip(t, choice{n: &n}, func(c choice) bool { return c.n != nil }, opts)
 
-	if f := run(func(t testing.TB) {
+	if f := run(func(t *fakeT) {
 		apitest.RoundTrip(t, choice{n: &n}, func(c choice) bool { return c.s != nil }, opts)
 	}); !f.failed("decoded as another variant") {
 		t.Errorf("another variant: got %q", f.errs)
@@ -228,19 +228,19 @@ func TestRoundTrip(t *testing.T) {
 
 	drifts = 0 // counted afresh each run, as with -count
 
-	if f := run(func(t testing.TB) {
+	if f := run(func(t *fakeT) {
 		apitest.RoundTrip(t, drifting{}, func(drifting) bool { return true }, opts)
 	}); !f.failed("encoded 1, then 2") {
 		t.Errorf("encoded otherwise: got %q", f.errs)
 	}
 
-	if f := run(func(t testing.TB) {
+	if f := run(func(t *fakeT) {
 		apitest.RoundTrip(t, make(chan int), func(chan int) bool { return true }, opts)
 	}); !f.fatal {
 		t.Error("what does not encode: no failure")
 	}
 
-	if f := run(func(t testing.TB) {
+	if f := run(func(t *fakeT) {
 		apitest.RoundTrip(t, item{ID: "a"}, func(item) bool { return true }, json.JoinOptions(opts, json.WithUnmarshalers(
 			json.UnmarshalFunc(func([]byte, *item) error { return errRefused }),
 		)))
@@ -258,7 +258,7 @@ func TestRoundTrip_UnknownMember(t *testing.T) {
 	// kept, as additional properties are
 	apitest.RoundTrip(t, map[string]bool{"a": true}, func(map[string]bool) bool { return true }, strict)
 
-	if f := run(func(t testing.TB) {
+	if f := run(func(t *fakeT) {
 		apitest.RoundTrip(t, item{ID: "a"}, func(item) bool { return true }, json.DefaultOptionsV2())
 	}); !f.failed("dropping the member no type declares") {
 		t.Errorf("dropped: got %q", f.errs)
@@ -307,23 +307,23 @@ func TestNull(t *testing.T) {
 
 	apitest.Null[union](t, opts)
 
-	if f := run(func(t testing.TB) { apitest.Null[item](t, opts) }); !f.failed("the zero apitest_test.item encoded as {}, want null") {
+	if f := run(func(t *fakeT) { apitest.Null[item](t, opts) }); !f.failed("the zero apitest_test.item encoded as {}, want null") {
 		t.Errorf("not null: got %q", f.errs)
 	}
 
-	if f := run(func(t testing.TB) { apitest.Null[stuck](t, opts) }); !f.failed("null decoded as {set:true}") {
+	if f := run(func(t *fakeT) { apitest.Null[stuck](t, opts) }); !f.failed("null decoded as {set:true}") {
 		t.Errorf("null as a value: got %q", f.errs)
 	}
 
-	if f := run(func(t testing.TB) { apitest.Null[int](t, opts) }); !f.failed("encoded as 0") {
+	if f := run(func(t *fakeT) { apitest.Null[int](t, opts) }); !f.failed("encoded as 0") {
 		t.Errorf("a number: got %q", f.errs)
 	}
 
-	if f := run(func(t testing.TB) { apitest.Null[chan int](t, opts) }); !f.fatal {
+	if f := run(func(t *fakeT) { apitest.Null[chan int](t, opts) }); !f.fatal {
 		t.Error("what does not encode: no failure")
 	}
 
-	if f := run(func(t testing.TB) {
+	if f := run(func(t *fakeT) {
 		apitest.Null[item](t, json.JoinOptions(opts, json.WithUnmarshalers(
 			json.UnmarshalFunc(func([]byte, *item) error { return errRefused }),
 		)))
@@ -367,7 +367,9 @@ func recorded(t *testing.T, method, rawURL, reqBody, rspBody string, header http
 	}}
 }
 
-func call(t testing.TB, rt http.RoundTripper, ctx context.Context, method, rawURL, body string, header http.Header) (*http.Response, error) {
+func call(tb testing.TB, rt http.RoundTripper, ctx context.Context, method, rawURL, body string, header http.Header) (*http.Response, error) {
+	tb.Helper()
+
 	var r io.Reader
 	if body != "" {
 		r = strings.NewReader(body)
@@ -375,7 +377,7 @@ func call(t testing.TB, rt http.RoundTripper, ctx context.Context, method, rawUR
 
 	req, err := http.NewRequestWithContext(ctx, method, rawURL, r)
 	if err != nil {
-		t.Fatal(err)
+		tb.Fatal(err)
 	}
 
 	req.Header = header
@@ -392,7 +394,7 @@ func TestReplay(t *testing.T) {
 			recorded(t, http.MethodPost, "https://api.example.com/q", `{"filter":{"date":{"equals":"today"}}}`, `{}`, json1),
 		})
 
-		f := run(func(tb testing.TB) {
+		f := run(func(tb *fakeT) {
 			rt := &apitest.LastBody{Next: apitest.Replay(tb, path)}
 
 			rsp, err := call(tb, rt, t.Context(), http.MethodGet, "https://api.example.com/a", "", http.Header{"User-Agent": {"some tool"}})
@@ -423,7 +425,7 @@ func TestReplay(t *testing.T) {
 			recorded(t, http.MethodPost, "https://api.example.com/q", `{"a":1}`, `{}`, json1),
 		})
 
-		f := run(func(tb testing.TB) {
+		f := run(func(tb *fakeT) {
 			if _, err := call(tb, apitest.Replay(tb, path), t.Context(), http.MethodPost, "https://api.example.com/q", `{"a":2}`, json1); err == nil {
 				tb.Errorf("no error")
 			}
@@ -440,7 +442,7 @@ func TestReplay(t *testing.T) {
 		})
 		auth := http.Header{"Authorization": {"Bearer secret"}}
 
-		f := run(func(tb testing.TB) {
+		f := run(func(tb *fakeT) {
 			rt := apitest.Replay(tb, path)
 
 			rsp, err := call(tb, rt, apitest.OptionalAuth(t.Context()), http.MethodGet, "https://api.example.com/a", "", auth)
@@ -460,7 +462,7 @@ func TestReplay(t *testing.T) {
 	})
 
 	t.Run("no file", func(t *testing.T) {
-		if f := run(func(tb testing.TB) { apitest.Replay(tb, filepath.Join(t.TempDir(), "none.json")) }); !f.fatal {
+		if f := run(func(tb *fakeT) { apitest.Replay(tb, filepath.Join(t.TempDir(), "none.json")) }); !f.fatal {
 			t.Error("no failure")
 		}
 	})
@@ -468,7 +470,7 @@ func TestReplay(t *testing.T) {
 
 func TestLastBody(t *testing.T) {
 	failing := apitest.RoundTripFunc(func(*http.Request) (*http.Response, error) { return nil, os.ErrClosed })
-	if _, err := (&apitest.LastBody{Next: failing}).RoundTrip(&http.Request{}); err != os.ErrClosed {
+	if _, err := (&apitest.LastBody{Next: failing}).RoundTrip(&http.Request{}); !errors.Is(err, os.ErrClosed) {
 		t.Errorf("got %v", err)
 	}
 

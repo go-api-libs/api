@@ -1,3 +1,5 @@
+// Package server holds the error an API server answers with: a status code and a message fit to show its client,
+// wrapping the error behind it, which Error reports but JSON leaves out.
 package server
 
 import (
@@ -35,11 +37,14 @@ func (e *Error) Error() string {
 	return b.String()
 }
 
+// GetCode returns the HTTP status code of the error.
 func (e Error) GetCode() int { return e.Code }
 
 // Unwrap allows errors.Is / errors.As to work with the underlying error.
 func (e *Error) Unwrap() error { return e.underlying }
 
+// NewError returns an Error for the HTTP status code, with its default message, wrapping err.
+// It panics if err is nil.
 func NewError(code int, err error) *Error {
 	if err == nil {
 		panic("server.NewError: underlying error must not be nil")

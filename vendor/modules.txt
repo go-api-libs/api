@@ -1,10 +1,10 @@
 # cloud.google.com/go v0.123.0
 ## explicit; go 1.24.0
 cloud.google.com/go/civil
-# github.com/MarkRosemaker/cassette v0.0.0-20261214170415-485363bf8200
+# github.com/MarkRosemaker/cassette v0.0.0-20261215230259-2abe8742e119
 ## explicit; go 1.27
 github.com/MarkRosemaker/cassette
-# github.com/MarkRosemaker/jsonutil v0.0.0-20261214170254-97b2b154f167
+# github.com/MarkRosemaker/jsonutil v0.0.0-20261215230226-a90b4acee497
 ## explicit; go 1.27
 github.com/MarkRosemaker/jsonutil
 # golang.org/x/net v0.65.0

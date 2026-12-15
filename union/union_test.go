@@ -560,3 +560,49 @@ func TestInferTag(t *testing.T) {
 		}
 	}
 }
+
+func TestNulls(t *testing.T) {
+	t.Parallel()
+
+	tags := map[string]map[string]union.TagNeed{
+		"number": {"number": union.TagRequiredOrNull},
+		"text":   {"text": union.TagRequired, "color": union.TagOptional},
+	}
+
+	for _, tc := range []struct {
+		tag  string
+		set  []string
+		want []string
+	}{
+		{"number", nil, []string{"number"}},
+		{"number", []string{"number"}, nil},
+		{"text", nil, nil},
+		{"unknown", nil, nil},
+	} {
+		if got := union.Nulls(tags, tc.tag, tc.set); !slices.Equal(got, tc.want) {
+			t.Errorf("Nulls(%q, %v) = %v, want %v", tc.tag, tc.set, got, tc.want)
+		}
+	}
+}
+
+func TestWithNulls(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct{ obj, want string }{
+		{`{"type":"number"}`, `{"type":"number","number":null}`},
+		{`{}`, `{"number":null}`},
+	} {
+		got, err := union.WithNulls(jsontext.Value(tc.obj), []string{"number"})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if string(got) != tc.want {
+			t.Errorf("WithNulls(%s) = %s, want %s", tc.obj, got, tc.want)
+		}
+	}
+
+	if _, err := union.WithNulls(jsontext.Value(`null`), []string{"number"}); err == nil {
+		t.Error("added a member to null")
+	}
+}

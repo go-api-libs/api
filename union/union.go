@@ -758,3 +758,45 @@ func allIn(names []string, m map[string]TagNeed) bool {
 
 	return true
 }
+
+// Nulls returns, sorted, the members the alternative tag names requires but allows to be null, of those set, the
+// members of an alternative's own whose fields are set, leaves out: a required member cannot be left out, so encoding
+// sends each as null, as Notion's number property takes {"type": "number", "number": null} to clear a number.
+func Nulls(tags map[string]map[string]TagNeed, tag string, set []string) []string {
+	var nulls []string
+
+	for _, m := range slices.Sorted(maps.Keys(tags[tag])) {
+		if tags[tag][m] == TagRequiredOrNull && !slices.Contains(set, m) {
+			nulls = append(nulls, m)
+		}
+	}
+
+	return nulls
+}
+
+// WithNulls returns obj, a JSON object, with a member of each of names, null, added at its end.
+func WithNulls(obj jsontext.Value, names []string) (jsontext.Value, error) {
+	obj = bytes.TrimSpace(obj)
+	if len(obj) < 2 || obj[0] != '{' || obj[len(obj)-1] != '}' {
+		return nil, fmt.Errorf("not a JSON object: %s", obj)
+	}
+
+	out := append([]byte(nil), obj[:len(obj)-1]...)
+	empty := len(bytes.TrimSpace(out[1:])) == 0
+
+	for _, n := range names {
+		if !empty {
+			out = append(out, ',')
+		}
+
+		var err error
+		if out, err = jsontext.AppendQuote(out, n); err != nil {
+			return nil, err
+		}
+
+		out = append(out, ":null"...)
+		empty = false
+	}
+
+	return append(out, '}'), nil
+}

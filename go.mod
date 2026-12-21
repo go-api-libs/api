@@ -3,7 +3,7 @@ module github.com/go-api-libs/api
 go 1.27
 
 require (
-	github.com/MarkRosemaker/cassette v0.0.0-20261221050850-b2040884801e
+	github.com/MarkRosemaker/cassette v0.0.0-20261221230607-82030d828aa4
 	golang.org/x/net v0.65.0
 )
 

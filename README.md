@@ -20,7 +20,7 @@ It is utilized by all API libraries within the [go-api-libs](https://github.com/
 For the code openapi-codegen generates, it also holds:
 
 - **`union`**: decoding and encoding unions and tagged structs.
-- **`apitest`**: replaying recorded interactions in generated tests.
+- **`apitest`**: replaying recorded interactions in generated tests, and `Recording`, which starts the test that records them only where it is run by itself, as `make record` runs it.
 - **`jsonld`**: `jsonld.DecodeAll` decodes the JSON-LD a web page carries in its `<script type="application/ld+json">`
   elements into a slice as the page is read, with the HTML tokenizer of `golang.org/x/net/html`, such as a profile
   page's schema.org data; `jsonld.Each` hands each item to a function to decode.

@@ -33,6 +33,12 @@ func TestDecodedAsSent(t *testing.T) {
 		{"a time as Unix seconds", page{ID: "a", Created: "2017-01-27T03:22:30Z"}, `{"id":"a","created":1485487350}`},
 		{"a time as Unix milliseconds", page{ID: "a", Created: "2017-01-27T03:22:30.827Z"}, `{"id":"a","created":1485487350827}`},
 		{"a number as a string", page{ID: "1.5"}, `{"id":1.5}`},
+		{"a number as a string in another form", page{ID: "9.5"}, `{"id":"9.50"}`},
+		// a JSON number in the body is a float64 once decoded, so a string written back matches it to float64 precision
+		{"a price sent as a number, written back as a string", page{ID: "19.99"}, `{"id":19.99}`},
+		{"a decimal sent as a number, written back as a string", page{ID: "0.1"}, `{"id":0.1}`},
+		{"a large integer sent as a number, written back exactly", page{ID: "12345678901234567890"}, `{"id":12345678901234567890}`},
+		{"zero as a string left out", page{ID: "a"}, `{"id":"a","count":"0.00"}`},
 		{"a tag the body leaves out", page{ID: "a", Filter: map[string]any{"type": "date", "date": map[string]any{"equals": "today"}}}, `{"id":"a","filter":{"date":{"equals":"today"}}}`},
 		{"arrays alike", page{ID: "a", Tags: []string{"x", "y"}}, `{"id":"a","tags":["x","y"]}`},
 	} {
@@ -49,6 +55,13 @@ func TestDecodedAsSent(t *testing.T) {
 	}{
 		{"another value", page{ID: "a"}, `{"id":"b"}`, `"/id"`},
 		{"a member the body holds and the value lacks", page{ID: "a"}, `{"id":"a","count":2}`, `"/count"`},
+		{"a number as a string the value lacks", page{ID: "a"}, `{"id":"a","count":"2"}`, `"/count"`},
+		{"another number as a string", page{ID: "9.5"}, `{"id":"9.6"}`, `"/id"`},
+		// what a float64 makes of the number: the same to float64 precision, not the same number
+		{"a number as a string with digits lost", page{ID: "12345678901234567000"}, `{"id":"12345678901234567890"}`, `"/id"`},
+		// big.Rat reads these as the same 12/25, and "0/5" as zero; JSON writes no number so
+		{"a fraction is text", page{ID: "12/25"}, `{"id":"24/50"}`, `"/id"`},
+		{"zero as a fraction is no zero", page{ID: "a"}, `{"id":"a","count":"0/5"}`, `"/count"`},
 		{"another kind", page{ID: "a", Tags: []string{"x"}}, `{"id":"a","tags":{"x":1}}`, `"/tags"`},
 		{"another length", page{ID: "a", Tags: []string{"x"}}, `{"id":"a","tags":["x","y"]}`, `"/tags"`},
 		{"another item", page{ID: "a", Tags: []string{"x", "y"}}, `{"id":"a","tags":["x","z"]}`, `"/tags/1"`},

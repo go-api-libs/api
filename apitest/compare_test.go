@@ -59,6 +59,9 @@ func TestDecodedAsSent(t *testing.T) {
 		{"another number as a string", page{ID: "9.5"}, `{"id":"9.6"}`, `"/id"`},
 		// what a float64 makes of the number: the same to float64 precision, not the same number
 		{"a number as a string with digits lost", page{ID: "12345678901234567000"}, `{"id":"12345678901234567890"}`, `"/id"`},
+		// big.Rat reads these as the same 12/25, and "0/5" as zero; JSON writes no number so
+		{"a fraction is text", page{ID: "12/25"}, `{"id":"24/50"}`, `"/id"`},
+		{"zero as a fraction is no zero", page{ID: "a"}, `{"id":"a","count":"0/5"}`, `"/count"`},
 		{"another kind", page{ID: "a", Tags: []string{"x"}}, `{"id":"a","tags":{"x":1}}`, `"/tags"`},
 		{"another length", page{ID: "a", Tags: []string{"x"}}, `{"id":"a","tags":["x","y"]}`, `"/tags"`},
 		{"another item", page{ID: "a", Tags: []string{"x", "y"}}, `{"id":"a","tags":["x","z"]}`, `"/tags/1"`},

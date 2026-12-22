@@ -1,6 +1,7 @@
 package apitest
 
 import (
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"maps"
 	"math"
@@ -152,7 +153,8 @@ func jsonSameNumber(a, b any) bool {
 	return fm == fn
 }
 
-// jsonNumber is the number v holds, exactly: a number, or a string of one.
+// jsonNumber is the number v holds, exactly: a number, or a string of one as JSON writes a number, so that a text such
+// as "12/25", "0x10" or "1_0", which big.Rat would read too, is none.
 func jsonNumber(v any) (*big.Rat, bool) {
 	switch v := v.(type) {
 	case float64:
@@ -162,6 +164,10 @@ func jsonNumber(v any) (*big.Rat, bool) {
 
 		return new(big.Rat).SetFloat64(v), true
 	case string:
+		if t := jsontext.Value(v); !t.IsValid() || t.Kind() != '0' {
+			return nil, false
+		}
+
 		return new(big.Rat).SetString(v)
 	default:
 		return nil, false

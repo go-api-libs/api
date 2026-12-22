@@ -31,7 +31,9 @@ const Recordings = "../../api/interactions.json"
 // one whose answer says to try again or that the key was wrong (401, 403, 429 or a server's error), and one of a
 // request whose body was left out, since nothing tells it from another. And once a call has been sent, every call
 // after it is sent too: an answer may depend on the calls before it, as a list does on what was made, and one from
-// the file beside one from the API would be a sequence the API never gave.
+// the file beside one from the API would be a sequence the API never gave. So a request that never matches its
+// recording, as one whose body carries a credential, masked in the file, or a time or a random ID, sends every call
+// after it on every run: make such calls as late in the test as it allows.
 //
 // The client records into a file of the test's own. Where the test passes, that file becomes [Recordings], which
 // then holds the calls of this run, once each and in order, those answered from it as they were. Where it fails,

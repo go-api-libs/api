@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -228,6 +229,28 @@ func TestRecording_Reuses(t *testing.T) {
 
 	if got := record(false, "/a"); len(got) != 1 {
 		t.Errorf("without the file, sent %v, want /a", got)
+	}
+
+	// a recording answered 401 or 403, as with a wrong key, answers none and is made anew, as is one of a request whose
+	// body was left out, since any body would match it; each is a run's first call, as one sent sends those after it
+	for name, recorded := range map[string]cassette.Response{
+		"answered 401":     {StatusCode: http.StatusUnauthorized},
+		"answered 403":     {StatusCode: http.StatusForbidden},
+		"its body omitted": {StatusCode: http.StatusOK},
+	} {
+		u, err := url.Parse(api.URL + "/again")
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		req := cassette.Request{Method: http.MethodGet, URL: *u, BodyOmitted: name == "its body omitted"}
+		if err := (cassette.Interactions{{Request: req, Response: recorded}}).WriteFile(file); err != nil {
+			t.Fatal(err)
+		}
+
+		if got := record(false, "/again"); !slices.Equal(got, []string{"/again"}) {
+			t.Errorf("a recording %s: sent %v, want /again", name, got)
+		}
 	}
 }
 

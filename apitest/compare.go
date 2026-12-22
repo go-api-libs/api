@@ -11,10 +11,10 @@ import (
 )
 
 // DecodedAsSent fails unless out, what a call decoded from body, encodes as opts say to what body holds. A member one side lacks is
-// fine where the other holds nothing there (null, false, 0, "", [], an object of nothing but such members, or the zero
-// text of a date, a time or a UUID), as an optional value left out is, and so is a tag one side leaves out (see
-// jsonInferredTag); members may come in another order. A value may be written another way, as long as it
-// is the same: a time as the same instant, a UUID with or without dashes, a number as a string of it.
+// fine where the other holds nothing there (null, false, 0 or a string of it, "", [], an object of nothing but such
+// members, or the zero text of a date, a time or a UUID), as an optional value left out is, and so is a tag one side
+// leaves out (see jsonInferredTag); members may come in another order. A value may be written another way, as long as
+// it is the same: a time as the same instant, a UUID with or without dashes, a number as a string of it in any form.
 func DecodedAsSent(tb testing.TB, op string, out any, body []byte, opts json.Options) {
 	tb.Helper()
 
@@ -40,8 +40,7 @@ func DecodedAsSent(tb testing.TB, op string, out any, body []byte, opts json.Opt
 // jsonSame reports whether the JSON values a and b, decoded into any, hold the same, as DecodedAsSent compares them,
 // and where they first differ if not.
 func jsonSame(a, b any, at string) (string, bool) {
-	if jsonEmpty(a) && jsonEmpty(b) || jsonSameInstant(a, b) || jsonSameInstant(b, a) ||
-		jsonSameNumber(a, b) || jsonSameNumber(b, a) {
+	if jsonEmpty(a) && jsonEmpty(b) || jsonSameInstant(a, b) || jsonSameInstant(b, a) || jsonSameNumber(a, b) {
 		return "", true
 	}
 
@@ -126,21 +125,26 @@ func jsonSameInstant(a, b any) bool {
 	return err == nil && (float64(ts.Unix()) == n || float64(ts.UnixMilli()) == n)
 }
 
-// jsonSameNumber reports whether a is a number and b a string of the same number, as a string type writes one.
+// jsonSameNumber reports whether a and b hold the same number, either of them written as a string of it, as a string
+// type writes one, in whatever form: "9.50" is 9.5.
 func jsonSameNumber(a, b any) bool {
-	n, ok := a.(float64)
-	if !ok {
-		return false
+	m, ok := jsonNumber(a)
+	n, ok2 := jsonNumber(b)
+
+	return ok && ok2 && m == n
+}
+
+// jsonNumber is the number v holds: a number, or a string of one.
+func jsonNumber(v any) (float64, bool) {
+	switch v := v.(type) {
+	case float64:
+		return v, true
+	case string:
+		f, err := strconv.ParseFloat(v, 64)
+		return f, err == nil
+	default:
+		return 0, false
 	}
-
-	s, ok := b.(string)
-	if !ok {
-		return false
-	}
-
-	f, err := strconv.ParseFloat(s, 64)
-
-	return err == nil && f == n
 }
 
 // jsonUUID is s, a UUID with or without dashes, as its 32 hex digits in lower case.
@@ -165,6 +169,10 @@ func jsonEmpty(v any) bool {
 	case float64:
 		return v == 0
 	case string:
+		if n, ok := jsonNumber(v); ok {
+			return n == 0
+		}
+
 		return v == "" || v == "0000-00-00" || v == "0001-01-01T00:00:00Z" || v == "00000000-0000-0000-0000-000000000000"
 	case []any:
 		return len(v) == 0

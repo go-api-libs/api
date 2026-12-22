@@ -33,6 +33,8 @@ func TestDecodedAsSent(t *testing.T) {
 		{"a time as Unix seconds", page{ID: "a", Created: "2017-01-27T03:22:30Z"}, `{"id":"a","created":1485487350}`},
 		{"a time as Unix milliseconds", page{ID: "a", Created: "2017-01-27T03:22:30.827Z"}, `{"id":"a","created":1485487350827}`},
 		{"a number as a string", page{ID: "1.5"}, `{"id":1.5}`},
+		{"a number as a string in another form", page{ID: "9.5"}, `{"id":"9.50"}`},
+		{"zero as a string left out", page{ID: "a"}, `{"id":"a","count":"0.00"}`},
 		{"a tag the body leaves out", page{ID: "a", Filter: map[string]any{"type": "date", "date": map[string]any{"equals": "today"}}}, `{"id":"a","filter":{"date":{"equals":"today"}}}`},
 		{"arrays alike", page{ID: "a", Tags: []string{"x", "y"}}, `{"id":"a","tags":["x","y"]}`},
 	} {
@@ -49,6 +51,8 @@ func TestDecodedAsSent(t *testing.T) {
 	}{
 		{"another value", page{ID: "a"}, `{"id":"b"}`, `"/id"`},
 		{"a member the body holds and the value lacks", page{ID: "a"}, `{"id":"a","count":2}`, `"/count"`},
+		{"a number as a string the value lacks", page{ID: "a"}, `{"id":"a","count":"2"}`, `"/count"`},
+		{"another number as a string", page{ID: "9.5"}, `{"id":"9.6"}`, `"/id"`},
 		{"another kind", page{ID: "a", Tags: []string{"x"}}, `{"id":"a","tags":{"x":1}}`, `"/tags"`},
 		{"another length", page{ID: "a", Tags: []string{"x"}}, `{"id":"a","tags":["x","y"]}`, `"/tags"`},
 		{"another item", page{ID: "a", Tags: []string{"x", "y"}}, `{"id":"a","tags":["x","z"]}`, `"/tags/1"`},

@@ -3,6 +3,8 @@ package apitest
 import (
 	"encoding/json/v2"
 	"maps"
+	"math"
+	"math/big"
 	"slices"
 	"strconv"
 	"strings"
@@ -126,24 +128,28 @@ func jsonSameInstant(a, b any) bool {
 }
 
 // jsonSameNumber reports whether a and b hold the same number, either of them written as a string of it, as a string
-// type writes one, in whatever form: "9.50" is 9.5.
+// type writes one, in whatever form: "9.50" is 9.5. Strings are compared exactly, not as float64, so that a number a
+// type cannot hold, as the digits a float64 drops of "12345678901234567890", is no match.
 func jsonSameNumber(a, b any) bool {
 	m, ok := jsonNumber(a)
 	n, ok2 := jsonNumber(b)
 
-	return ok && ok2 && m == n
+	return ok && ok2 && m.Cmp(n) == 0
 }
 
-// jsonNumber is the number v holds: a number, or a string of one.
-func jsonNumber(v any) (float64, bool) {
+// jsonNumber is the number v holds, exactly: a number, or a string of one.
+func jsonNumber(v any) (*big.Rat, bool) {
 	switch v := v.(type) {
 	case float64:
-		return v, true
+		if math.IsInf(v, 0) || math.IsNaN(v) {
+			return nil, false
+		}
+
+		return new(big.Rat).SetFloat64(v), true
 	case string:
-		f, err := strconv.ParseFloat(v, 64)
-		return f, err == nil
+		return new(big.Rat).SetString(v)
 	default:
-		return 0, false
+		return nil, false
 	}
 }
 
@@ -170,7 +176,7 @@ func jsonEmpty(v any) bool {
 		return v == 0
 	case string:
 		if n, ok := jsonNumber(v); ok {
-			return n == 0
+			return n.Sign() == 0
 		}
 
 		return v == "" || v == "0000-00-00" || v == "0001-01-01T00:00:00Z" || v == "00000000-0000-0000-0000-000000000000"

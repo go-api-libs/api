@@ -7,7 +7,9 @@ import (
 	"io/fs"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/MarkRosemaker/cassette"
@@ -16,20 +18,25 @@ import (
 // Recordings is the file a library's calls are recorded to, from its package's directory, pkg/NAME.
 const Recordings = "../../api/interactions.json"
 
-// Recording starts a test that records a library's calls against the real API. It is the file to record them to,
-// for the client's WithDebugFile, and the HTTP client to send them with, for its WithHTTPClient.
+// Recording starts a test that records a library's calls against the real API. It is the file for the client to
+// record them to, with its WithDebugFile, and the HTTP client to send them with, for its WithHTTPClient.
 //
 // The test goes on only where it was asked for by itself, as make record does with -run '^TestRecord$': a run of
 // every test, such as make ready's, skips it, so that a key in the environment is never spent on a recording nobody
 // asked for. Asked for, it fails where one of the variables env names, the library's credentials, is not set.
 //
-// A call the file has a recording of already is answered from it, and never reaches the API: only a call without
-// one is sent, so that recording again, while a test is worked on, costs what is new. Which recording answers a
-// request is cassette's to say (see [cassette.MatchRequest]): the same method, URL and body. A recording of an
-// answer that says to try again, 429 or a server's error, answers none, and so is made anew, as is one of a request
-// whose body was left out, since nothing tells it from another. The file is emptied first and the client records
-// each call as it is made, so afterwards it holds the calls of this run, once each and in order, those answered from
-// it as they were. Removing the file before the run records everything anew.
+// A call [Recordings] has a recording of already is answered from it, and never reaches the API, so that recording
+// again, while a test is worked on, costs what is new. Which recording answers a request is cassette's to say (see
+// [cassette.MatchRequest]): the same method, URL and body. Three kinds of recording answer none, and are made anew:
+// one whose answer says to try again or that the key was wrong (401, 403, 429 or a server's error), and one of a
+// request whose body was left out, since nothing tells it from another. And once a call has been sent, every call
+// after it is sent too: an answer may depend on the calls before it, as a list does on what was made, and one from
+// the file beside one from the API would be a sequence the API never gave.
+//
+// The client records into a file of the test's own. Where the test passes, that file becomes [Recordings], which
+// then holds the calls of this run, once each and in order, those answered from it as they were. Where it fails,
+// [Recordings] keeps what it had and gains what this run recorded, so a run that stops half-way loses nothing.
+// Removing [Recordings] before the run records everything anew.
 func Recording(tb testing.TB, env ...string) (string, *http.Client) {
 	tb.Helper()
 
@@ -48,41 +55,89 @@ func Recording(tb testing.TB, env ...string) (string, *http.Client) {
 		tb.Fatal(err)
 	}
 
-	if err := os.Remove(Recordings); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		tb.Fatal(err)
-	}
-
 	var kept cassette.Interactions
 
 	for _, ia := range recorded {
-		if !tryAgain(ia.Response.StatusCode) {
+		if !again(ia.Response.StatusCode) {
 			kept = append(kept, ia)
 		}
 	}
 
-	rec := cassette.Replay(kept, cassette.RecordMisses(nil), cassette.WithMatcher(matchRecorded))
+	r := &reuse{}
+	r.rec = cassette.Replay(kept, cassette.RecordMisses(r), cassette.WithMatcher(r.match))
+
+	run := filepath.Join(tb.TempDir(), "interactions.json")
 
 	tb.Cleanup(func() {
-		answered := len(kept) - len(rec.Unused())
-		tb.Logf("%d calls answered from the recordings, %d sent to the API", answered, len(rec.Interactions())-answered)
+		answered := len(kept) - len(r.rec.Unused())
+		tb.Logf("%d calls answered from the recordings, %d sent to the API", answered, len(r.rec.Interactions())-answered)
+
+		if err := keep(run, tb.Failed()); err != nil {
+			tb.Errorf("keeping the recordings: %v", err)
+		}
 	})
 
-	return Recordings, &http.Client{Transport: rec}
+	return run, &http.Client{Transport: r.rec}
 }
 
-// tryAgain reports whether a response with the status says nothing of the call but to make it again.
-func tryAgain(status int) bool {
-	return status == http.StatusTooManyRequests || status >= http.StatusInternalServerError
-}
-
-// matchRecorded matches a request to a recording as [cassette.MatchRequest] does, but to none whose body was left
-// out of the recording, since any body would match it.
-func matchRecorded(req *http.Request, rec cassette.Request) error {
-	if rec.BodyOmitted {
-		return fmt.Errorf("the recording of %s %s leaves out its body", rec.Method, &rec.URL)
+// keep moves what the run recorded into [Recordings]: in its place where the run passed, and beside what it has
+// where it failed. A run that recorded nothing leaves it as it is.
+func keep(run string, failed bool) error {
+	ias, err := cassette.InteractionsReadFile(run)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	} else if err != nil {
+		return err
 	}
 
-	return cassette.MatchRequest()(req, rec)
+	if !failed {
+		return ias.WriteFile(Recordings)
+	}
+
+	for _, ia := range ias {
+		if err := cassette.AddInteraction(Recordings, ia); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+// reuse answers calls from recordings until one has to be sent, and sends every call from then on.
+type reuse struct {
+	rec  *cassette.Recorder
+	live atomic.Bool
+}
+
+// RoundTrip sends a call that no recording answered.
+func (r *reuse) RoundTrip(req *http.Request) (*http.Response, error) {
+	r.live.Store(true)
+
+	return http.DefaultTransport.RoundTrip(req)
+}
+
+// match matches a request to a recording as [cassette.MatchRequest] does, but to none once a call was sent, and to
+// none whose body was left out of the recording, since any body would match it.
+func (r *reuse) match(req *http.Request, rec cassette.Request) error {
+	switch {
+	case r.live.Load():
+		return errors.New("a call before this one was sent, so this one is too")
+	case rec.BodyOmitted:
+		return fmt.Errorf("the recording of %s %s leaves out its body", rec.Method, &rec.URL)
+	default:
+		return cassette.MatchRequest()(req, rec)
+	}
+}
+
+// again reports whether a response with the status says nothing of the call but to make it again: later, or with
+// the right key.
+func again(status int) bool {
+	switch status {
+	case http.StatusUnauthorized, http.StatusForbidden, http.StatusTooManyRequests:
+		return true
+	default:
+		return status >= http.StatusInternalServerError
+	}
 }
 
 // ranAlone reports whether go test's -run names the test, and no other.
@@ -92,5 +147,7 @@ func ranAlone(name string) bool {
 		return false
 	}
 
-	return strings.TrimSuffix(strings.TrimPrefix(run.Value.String(), "^"), "$") == name
+	pattern := strings.TrimSuffix(strings.TrimPrefix(run.Value.String(), "^"), "$")
+
+	return strings.TrimSuffix(strings.TrimPrefix(pattern, "("), ")") == name
 }

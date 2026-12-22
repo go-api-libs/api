@@ -16,7 +16,7 @@ import (
 	"github.com/go-api-libs/api/apitest"
 )
 
-// TestRecording records only where the test is run by itself, with its credentials, and afresh.
+// TestRecording records only where the test is run by itself, with its credentials.
 func TestRecording(t *testing.T) {
 	// a library's layout, with recordings of an earlier run
 	root := t.TempDir()
@@ -51,6 +51,7 @@ func TestRecording(t *testing.T) {
 		"tests like it":    {run: "TestRecording", env: []string{"EXAMPLE_API_KEY"}},
 		"by itself":        {run: "^TestRecording/by_itself$", env: []string{"EXAMPLE_API_KEY"}, records: true},
 		"without anchors":  {run: "TestRecording/without_anchors", records: true},
+		"in a group":       {run: "^(TestRecording/in_a_group)$", records: true},
 		"missing a secret": {run: "^TestRecording/missing_a_secret$", env: []string{"EXAMPLE_API_KEY", "EXAMPLE_API_SECRET"}},
 	} {
 		if err := os.WriteFile(old, []byte("[]"), 0o644); err != nil {
@@ -68,15 +69,16 @@ func TestRecording(t *testing.T) {
 			defer func() { _ = recover() }()
 
 			path, cli := apitest.Recording(tb, c.env...)
-			recorded = path == apitest.Recordings && cli != nil
+			recorded = path != "" && cli != nil
 		}()
 
 		if recorded != c.records {
 			t.Errorf("%s: recorded %t, want %t", name, recorded, c.records)
 		}
 
-		if _, err := os.Stat(old); (err != nil) != c.records {
-			t.Errorf("%s: the earlier recordings: %v, want them removed: %t", name, err, c.records)
+		// the recordings there are stay until a run has others
+		if _, err := os.Stat(old); err != nil {
+			t.Errorf("%s: the earlier recordings: %v", name, err)
 		}
 
 		if name == "missing a secret" && !tb.failed {
@@ -130,11 +132,11 @@ func TestRecording_Reuses(t *testing.T) {
 	t.Cleanup(api.Close)
 
 	// record makes the calls as a generated client in recording mode does, and is the paths that reached the API
-	record := func(paths ...string) []string {
+	record := func(failed bool, paths ...string) []string {
 		hits = nil
 
 		t.Run("run", func(t *testing.T) {
-			file, cli := apitest.Recording(&probe{TB: t, name: "TestRecord"})
+			file, cli := apitest.Recording(&probe{TB: t, name: "TestRecord", failed: failed})
 
 			for _, path := range paths {
 				req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, api.URL+path, nil)
@@ -178,7 +180,7 @@ func TestRecording_Reuses(t *testing.T) {
 		return string(b)
 	}
 
-	if got := record("/a", "/flaky", "/stale"); len(got) != 3 {
+	if got := record(false, "/a", "/flaky", "/stale"); len(got) != 3 {
 		t.Fatalf("the first run sent %v, want all three", got)
 	}
 
@@ -186,23 +188,13 @@ func TestRecording_Reuses(t *testing.T) {
 	busy = false
 
 	// /a is recorded, /flaky was answered 503, /new is new, and /stale is no longer called
-	if got := record("/a", "/flaky", "/new"); !slices.Equal(got, []string{"/flaky", "/new"}) {
+	if got := record(false, "/a", "/flaky", "/new"); !slices.Equal(got, []string{"/flaky", "/new"}) {
 		t.Errorf("the second run sent %v, want /flaky and /new", got)
 	}
 
 	second := read()
 
-	ias, err := cassette.InteractionsReadFile(file)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	var got []string
-	for _, ia := range ias {
-		got = append(got, fmt.Sprintf("%s %d", ia.Request.URL.Path, ia.Response.StatusCode))
-	}
-
-	if want := []string{"/a 200", "/flaky 200", "/new 200"}; !slices.Equal(got, want) {
+	if got, want := held(t, file), []string{"/a 200", "/flaky 200", "/new 200"}; !slices.Equal(got, want) {
 		t.Errorf("the file holds %v, want %v", got, want)
 	}
 
@@ -211,8 +203,22 @@ func TestRecording_Reuses(t *testing.T) {
 		t.Errorf("the recording of /a changed:\n%s", second)
 	}
 
-	if got := record("/a", "/flaky", "/new"); len(got) != 0 || read() != second {
+	if got := record(false, "/a", "/flaky", "/new"); len(got) != 0 || read() != second {
 		t.Errorf("a third run sent %v, or changed the file", got)
+	}
+
+	// once a call is sent, those after it are too, though the file has them: an answer may depend on what came before
+	if got := record(false, "/a", "/first", "/flaky", "/new"); !slices.Equal(got, []string{"/first", "/flaky", "/new"}) {
+		t.Errorf("after a new call, sent %v, want it and the two after it", got)
+	}
+
+	// a run that fails keeps what the file had, and what it recorded
+	if got := record(true, "/a", "/late"); !slices.Equal(got, []string{"/late"}) {
+		t.Errorf("the failing run sent %v, want /late", got)
+	}
+
+	if got, want := held(t, file), []string{"/a 200", "/first 200", "/flaky 200", "/new 200", "/late 200"}; !slices.Equal(got, want) {
+		t.Errorf("after a failed run the file holds %v, want %v", got, want)
 	}
 
 	// removing the file records everything anew
@@ -220,12 +226,29 @@ func TestRecording_Reuses(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if got := record("/a"); len(got) != 1 {
+	if got := record(false, "/a"); len(got) != 1 {
 		t.Errorf("without the file, sent %v, want /a", got)
 	}
 }
 
-// probe is a test that stops by panicking, and notes whether it failed.
+// held are the calls the file at path holds, each as its path and status.
+func held(t *testing.T, path string) []string {
+	t.Helper()
+
+	ias, err := cassette.InteractionsReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var out []string
+	for _, ia := range ias {
+		out = append(out, fmt.Sprintf("%s %d", ia.Request.URL.Path, ia.Response.StatusCode))
+	}
+
+	return out
+}
+
+// probe is a test under another name that stops by panicking, and notes whether it failed, or is to count as failed.
 type probe struct {
 	testing.TB
 
@@ -234,6 +257,7 @@ type probe struct {
 }
 
 func (p *probe) Name() string { return p.name }
+func (p *probe) Failed() bool { return p.failed || p.TB.Failed() }
 func (p *probe) Helper()      {}
 
 func (p *probe) Skipf(string, ...any) { panic("skipped") }

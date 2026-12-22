@@ -128,13 +128,28 @@ func jsonSameInstant(a, b any) bool {
 }
 
 // jsonSameNumber reports whether a and b hold the same number, either of them written as a string of it, as a string
-// type writes one, in whatever form: "9.50" is 9.5. Strings are compared exactly, not as float64, so that a number a
-// type cannot hold, as the digits a float64 drops of "12345678901234567890", is no match.
+// type writes one, in whatever form: "9.50" is 9.5. Two strings are compared exactly, so that a number a type cannot
+// hold, as the digits a float64 drops of "12345678901234567890", is no match. A string and a number are compared as
+// float64, since decoding the body into any made the number one already: 19.99 sent is "19.99" written back.
 func jsonSameNumber(a, b any) bool {
 	m, ok := jsonNumber(a)
 	n, ok2 := jsonNumber(b)
 
-	return ok && ok2 && m.Cmp(n) == 0
+	if !ok || !ok2 {
+		return false
+	}
+
+	_, aText := a.(string)
+	_, bText := b.(string)
+
+	if aText && bText {
+		return m.Cmp(n) == 0
+	}
+
+	fm, _ := m.Float64()
+	fn, _ := n.Float64()
+
+	return fm == fn
 }
 
 // jsonNumber is the number v holds, exactly: a number, or a string of one.

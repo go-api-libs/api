@@ -34,6 +34,10 @@ func TestDecodedAsSent(t *testing.T) {
 		{"a time as Unix milliseconds", page{ID: "a", Created: "2017-01-27T03:22:30.827Z"}, `{"id":"a","created":1485487350827}`},
 		{"a number as a string", page{ID: "1.5"}, `{"id":1.5}`},
 		{"a number as a string in another form", page{ID: "9.5"}, `{"id":"9.50"}`},
+		// a JSON number in the body is a float64 once decoded, so a string written back matches it to float64 precision
+		{"a price sent as a number, written back as a string", page{ID: "19.99"}, `{"id":19.99}`},
+		{"a decimal sent as a number, written back as a string", page{ID: "0.1"}, `{"id":0.1}`},
+		{"a large integer sent as a number, written back exactly", page{ID: "12345678901234567890"}, `{"id":12345678901234567890}`},
 		{"zero as a string left out", page{ID: "a"}, `{"id":"a","count":"0.00"}`},
 		{"a tag the body leaves out", page{ID: "a", Filter: map[string]any{"type": "date", "date": map[string]any{"equals": "today"}}}, `{"id":"a","filter":{"date":{"equals":"today"}}}`},
 		{"arrays alike", page{ID: "a", Tags: []string{"x", "y"}}, `{"id":"a","tags":["x","y"]}`},

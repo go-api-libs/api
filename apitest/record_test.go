@@ -254,6 +254,93 @@ func TestRecording_Reuses(t *testing.T) {
 	}
 }
 
+// TestRecording_SendsWhatIsMasked: a recording whose body masks what the request sends, as a sign-in's does the
+// credentials, answers none, since its answer, a session, is masked too; one answers a request that sends a masked
+// value itself, as one taken from an answer the file gave does.
+func TestRecording_SendsWhatIsMasked(t *testing.T) {
+	root := t.TempDir()
+	pkg := filepath.Join(root, "pkg", "example")
+
+	for _, dir := range []string{pkg, filepath.Join(root, "api")} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	t.Chdir(pkg)
+
+	run := flag.Lookup("test.run")
+	before := run.Value.String()
+
+	t.Cleanup(func() { _ = run.Value.Set(before) })
+
+	if err := run.Value.Set("^TestRecord$"); err != nil {
+		t.Fatal(err)
+	}
+
+	var hits []string
+
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits = append(hits, r.URL.Path)
+
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"session":"live"}`))
+	}))
+	t.Cleanup(api.Close)
+
+	recorded := cassette.Interactions{}
+
+	for path, body := range map[string]string{
+		"/login": `{"username":"john.doe@example.com","passwd":"********"}`,
+		"/list":  `{"session":"********"}`,
+	} {
+		u, err := url.Parse(api.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		recorded = append(recorded, &cassette.Interaction{
+			Request:  cassette.Request{Method: http.MethodPost, URL: *u, Body: cassette.Body(body)},
+			Response: cassette.Response{StatusCode: http.StatusOK, Body: cassette.Body(`{"session":"********"}`)},
+		})
+	}
+
+	file := filepath.Join(root, "api", "interactions.json")
+
+	for _, c := range []struct{ path, body, sent string }{
+		{"/login", `{"username":"jane@example.org","passwd":"secret"}`, "/login"},
+		{"/list", `{"session":"********"}`, ""},
+	} {
+		if err := recorded.WriteFile(file); err != nil {
+			t.Fatal(err)
+		}
+
+		hits = nil
+
+		t.Run("run", func(t *testing.T) {
+			_, cli := apitest.Recording(&probe{TB: t, name: "TestRecord"})
+
+			req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, api.URL+c.path, strings.NewReader(c.body))
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			req.Header.Set("Content-Type", "application/json")
+
+			rsp, err := cli.Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			rsp.Body.Close()
+		})
+
+		if sent := strings.Join(hits, ""); sent != c.sent {
+			t.Errorf("%s %s: sent %q, want %q", c.path, c.body, sent, c.sent)
+		}
+	}
+}
+
 // held are the calls the file at path holds, each as its path and status.
 func held(t *testing.T, path string) []string {
 	t.Helper()

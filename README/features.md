@@ -3,6 +3,9 @@
 - **Custom Errors**: Define and use custom errors specific to your API needs.
 - **Status Code Handling**: Handle and identify errors based on HTTP status codes.
 - **Content Type Handling**: Handle errors based on content type mismatches.
+- **Deciding to Retry**: `api.RetryAfter` is how long the API asked to wait, by the `Retry-After` header of the response an
+  error carries, and `api.NotSent` reports whether a failed request certainly never reached the API, so that it is safe
+  to send again. What to do about it is yours: a client does not retry.
 
 For the code openapi-codegen generates, it also holds:
 
@@ -11,6 +14,13 @@ For the code openapi-codegen generates, it also holds:
   again on a new connection where the server never acted on it, as after a server's GOAWAY. A form gets one only where
   every file can be read again from where it is, as a `*bytes.Reader` or an `*os.File` can; each send then reads its
   own sections of the files and leaves them where they were.
+- **`KnownEnum`**: fails on a value an enum does not list before a request body is sent, with
+  `api.ErrUnknownEnumValue`, while a response may still hold a value the API added.
+- **`DecodeLenient`**: a debug-capable client's second try at a response that does not decode as the specification says:
+  it keeps the call for openapi-enrich to learn from, and decodes what it can.
+- **`server`**: `server.Error`, what an API server answers with: a status code and a message fit to show its client,
+  wrapping the error behind it, which stays out of the JSON. `server.Reply` is an answer sent as it is, as a fake of
+  another API gives.
 - **`union`**: decoding and encoding unions and tagged structs.
 - **`apitest`**: replaying recorded interactions in generated tests, and `Recording`, which starts the test that records them: only where it is run by itself, as `make record` runs it, and sending only the calls the file has no recording of yet.
 - **`jsonld`**: `jsonld.DecodeAll` decodes the JSON-LD a web page carries in its `<script type="application/ld+json">`

@@ -77,6 +77,20 @@ func TestDecodeAll_Invalid(t *testing.T) {
 	}
 }
 
+func TestItems_MoreThanOne(t *testing.T) {
+	t.Parallel()
+
+	skip := func(dec *jsontext.Decoder) error { return dec.SkipValue() }
+
+	if err := jsonld.Items([]byte(`{} {}`), skip); err == nil || err.Error() != "more than one JSON value" {
+		t.Errorf("two values: %v", err)
+	}
+
+	if err := jsonld.Items([]byte(`{} nope`), skip); err == nil || !strings.HasPrefix(err.Error(), "after the JSON value: ") {
+		t.Errorf("a value and what is not JSON: %v", err)
+	}
+}
+
 func TestEach(t *testing.T) {
 	t.Parallel()
 

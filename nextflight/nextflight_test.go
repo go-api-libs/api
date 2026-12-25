@@ -145,6 +145,28 @@ func TestRead_empty(t *testing.T) {
 	}
 }
 
+// TestPath_Escaped: text that starts with $ is that text, also where a path leads to it through other references.
+func TestPath_Escaped(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct{ name, payload string }{
+		{"in the row", "1:{\"b\":\"$$5\"}\n3:{\"m\":\"$1:b\"}\n"},
+		{"through a reference", "1:{\"b\":\"$$5\"}\n2:{\"a\":\"$1\"}\n3:{\"m\":\"$2:a:b\"}\n5:\"another row\"\n"},
+		{"in a text row", "1:T2,$52:{\"a\":{\"b\":\"$1\"}}\n4:{\"c\":\"$2:a\"}\n3:{\"m\":\"$4:c:b\"}\n5:\"another row\"\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			p, err := nextflight.Read(strings.NewReader(page(tc.payload, 100)))
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			testMember(t, p, "m", `"$5"`)
+		})
+	}
+}
+
 func TestErrors(t *testing.T) {
 	t.Parallel()
 
@@ -157,6 +179,8 @@ func TestErrors(t *testing.T) {
 		{"import", "2:I[1,[],\"X\"]\n1:{\"a\":\"$2\"}\n", "a", `"$2": row 2 is of the tag I, which holds no value`},
 		{"path", "2:{\"b\":1}\n1:{\"a\":\"$2:c\"}\n", "a", `"$2:c": c: no such member`},
 		{"text length", "1:T10,abc", "a", "row 1: 16 bytes, only 3 left"},
+		{"text length out of any range", "1:T7fffffffffffffff,abc", "a", "row 1: 9223372036854775807 bytes, only 3 left"},
+		{"cycle of paths", "1:{\"a\":\"$1:a:b\"}\n", "a", "a cycle"},
 		{"no id", "zz:{}\n", "a", "row 0: no id"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

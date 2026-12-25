@@ -3,7 +3,6 @@ To install the library, run:
 go get github.com/go-api-libs/api
 ```
 
-
 Here is a basic example of how to use the api library for error handling:
 
 ```go
@@ -13,7 +12,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"time"
 
 	"github.com/go-api-libs/api"
@@ -21,7 +19,7 @@ import (
 )
 
 func main() {
-	c, err := toggl.NewClientWithAPIToken(os.Getenv("TOGGL_TOKEN"))
+	c, err := toggl.NewClient() // reads TOGGL_TOKEN from the environment
 	if err != nil {
 		panic(err)
 	}
@@ -30,13 +28,11 @@ func main() {
 	now := time.Now()
 	entries, err := c.ListTimeEntriesInRange(ctx, now.Add(-24*time.Hour), now)
 	if err != nil {
-		decErr := &api.DecodingError{}
-		if errors.As(err, &decErr) {
+		if decErr, ok := errors.AsType[*api.DecodingError](err); ok {
 			fmt.Println("Could not decode response:", decErr.Err)
 		}
 
-		apiErr := &api.Error{}
-		if errors.As(err, &apiErr) {
+		if apiErr, ok := errors.AsType[*api.Error](err); ok {
 			fmt.Println("Response Status Code:", apiErr.StatusCode())
 			fmt.Println("Response Content Type:", apiErr.ContentType())
 			if apiErr.IsCustom {
@@ -62,6 +58,6 @@ func main() {
 		panic(err)
 	}
 
-	// Use entries slice
+	fmt.Println("Found", len(entries), "time entries.")
 }
 ```

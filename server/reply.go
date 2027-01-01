@@ -12,6 +12,8 @@ type Reply struct {
 	Code int
 	// Body is written as JSON, nothing where nil.
 	Body any
+	// Header is sent along, such as the Link header that names the next page; nil sends none of its own.
+	Header http.Header
 }
 
 // Error implements the error interface.

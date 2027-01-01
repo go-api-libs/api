@@ -602,7 +602,8 @@ func Fits(raw jsontext.Value, required []string, nullable map[string]bool, pinne
 // ChooseVariants returns the alternatives the JSON object raw is: the one its discriminator names, if there is
 // one, else those whose required members it has and whose members it holds, besides those of plain. Every member
 // must belong to plain or to a chosen alternative. Not strict, a member nothing declares is left out of the choice,
-// and of several alternatives of a oneOf the first is chosen.
+// where no alternative holds all members those that hold the most are chosen, and of several alternatives of a oneOf
+// the first is.
 func ChooseVariants(raw jsontext.Value, discriminator string, variants []Variant, plain map[string]bool, oneOf, strict bool) ([]int, error) {
 	names, err := Members(raw)
 	if err != nil {
@@ -637,19 +638,27 @@ func ChooseVariants(raw jsontext.Value, discriminator string, variants []Variant
 			return nil, UnknownValue(discriminator, tag)
 		}
 	} else {
-	variants:
+		fewest := 0 // members an alternative does not hold
+
 		for i, v := range variants {
 			if !Fits(raw, v.Required, v.Nullable, v.Pinned) {
-				continue variants
+				continue
 			}
 
+			missed := 0
 			for _, n := range names {
 				if !plain[n] && !v.Members[n] {
-					continue variants
+					missed++
 				}
 			}
 
-			chosen = append(chosen, i)
+			switch {
+			case strict && missed > 0:
+			case len(chosen) == 0 || missed < fewest:
+				chosen, fewest = []int{i}, missed
+			case missed == fewest:
+				chosen = append(chosen, i)
+			}
 		}
 
 		// a member outside its enum rules an alternative out; leniently, only while another fits
@@ -666,6 +675,10 @@ func ChooseVariants(raw jsontext.Value, discriminator string, variants []Variant
 		case oneOf:
 			chosen = chosen[:1]
 		}
+	}
+
+	if !strict {
+		return chosen, nil
 	}
 
 	for _, n := range names {

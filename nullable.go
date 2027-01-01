@@ -23,6 +23,15 @@ func (n Nullable[T]) Get() (T, bool) { return n.value, n.set && !n.null }
 // Value returns the value, the zero value where n is null or left out.
 func (n Nullable[T]) Value() T { return n.value }
 
+// Ptr returns a pointer to a copy of the value, nil where n is null or left out.
+func (n Nullable[T]) Ptr() *T {
+	if !n.set || n.null {
+		return nil
+	}
+
+	return &n.value
+}
+
 // IsNull reports whether n is null, and not merely left out.
 func (n Nullable[T]) IsNull() bool { return n.null }
 

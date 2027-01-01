@@ -35,6 +35,10 @@ func TestNullable(t *testing.T) {
 			out.Milestone.IsNull() != in.Milestone.IsNull() || out.Milestone.IsZero() != in.Milestone.IsZero() {
 			t.Errorf("decoded %s as %+v", want, out)
 		}
+
+		if p := out.Milestone.Ptr(); (p != nil) != ok || ok && *p != v {
+			t.Errorf("decoded %s, pointing to %v", want, p)
+		}
 	}
 
 	if b, err := json.Marshal(api.Nullable[int]{}); err != nil || string(b) != "null" {

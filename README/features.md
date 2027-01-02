@@ -20,7 +20,8 @@ For the code openapi-codegen generates, it also holds:
 - **`KnownEnum`**: fails on a value an enum does not list before a request body is sent, with
   `api.ErrUnknownEnumValue`, while a response may still hold a value the API added.
 - **`DecodeLenient`**: a debug-capable client's second try at a response that does not decode as the specification says:
-  it keeps the call for openapi-enrich to learn from, and decodes what it can.
+  in debug mode it keeps the call for openapi-enrich to learn from, and decodes it again, ignoring the members the
+  specification does not know. A client not in debug mode ignores them the first time, so there the call fails.
 - **`server`**: `server.Error`, what an API server answers with: a status code and a message fit to show its client,
   wrapping the error behind it, which stays out of the JSON. `server.Reply` is an answer sent as it is, as a fake of
   another API gives, with the headers it gives.

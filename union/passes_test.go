@@ -17,16 +17,18 @@ func TestPasses(t *testing.T) {
 	a, b := map[string]bool{"a": true}, map[string]bool{"a": true, "b": true}
 
 	for _, tc := range []struct {
-		raw    string
-		strict bool
-		want   string
+		raw           string
+		strict, exact bool
+		want          string
 	}{
-		{`{"a":1,"b":1}`, true, "[{true [true true true]}]"},
-		{`{"a":1,"b":1,"new":1}`, false, "[{true [true true true]} {false [false false true]} {false [false true false]} {false [true false false]}]"},
-		{`{"a":1}`, false, "[{true [true true true]} {false [true true true]}]"},
-		{`"text"`, false, "[{true [true true true]} {false [true true true]}]"},
+		{`{"a":1,"b":1}`, true, true, "[{true [true true true]}]"},
+		{`{"a":1,"b":1,"new":1}`, false, false, "[{true [true true true]} {false [false false true]} {false [false true false]} {false [true false false]}]"},
+		{`{"a":1}`, false, false, "[{true [true true true]} {false [true true true]}]"},
+		// b is known, so the alternative that declares a alone does not get to ignore it
+		{`{"a":1,"b":1,"new":1}`, false, true, "[{true [true true true]} {false [false true true]}]"},
+		{`"text"`, false, false, "[{true [true true true]} {false [true true true]}]"},
 	} {
-		if got := fmt.Sprint(union.Passes(jsontext.Value(tc.raw), tc.strict, a, b, nil)); got != tc.want {
+		if got := fmt.Sprint(union.Passes(jsontext.Value(tc.raw), tc.strict, tc.exact, a, b, nil)); got != tc.want {
 			t.Errorf("%s: got %s, want %s", tc.raw, got, tc.want)
 		}
 	}

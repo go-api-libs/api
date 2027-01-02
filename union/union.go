@@ -673,7 +673,7 @@ func Choose(raw jsontext.Value, discriminator string, variants []Variant, plain 
 			}
 
 			switch {
-			case strict && missed > 0:
+			case exact && missed > 0:
 			case len(chosen) == 0 || missed < fewest:
 				chosen, fewest = []int{i}, missed
 			case missed == fewest:

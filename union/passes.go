@@ -15,9 +15,10 @@ type Pass struct {
 
 // Passes returns the attempts at choosing alternatives for raw, of which the first that finds any decides: strictly,
 // with each, and then, unless strict, leniently, with those that leave the fewest members of raw undeclared first, as
-// any object fits an alternative that requires nothing. members are those each alternative declares, nil where it
-// takes any value.
-func Passes(raw jsontext.Value, strict bool, members ...map[string]bool) []Pass {
+// any object fits an alternative that requires nothing. Exact, see [Exact], only those are tried that leave undeclared
+// what no other declares either, so that a member one refuses is not passed off as unknown to another. members are
+// those each alternative declares, nil where it takes any value.
+func Passes(raw jsontext.Value, strict, exact bool, members ...map[string]bool) []Pass {
 	all := make([]bool, len(members))
 	for i := range all {
 		all[i] = true
@@ -33,6 +34,12 @@ func Passes(raw jsontext.Value, strict bool, members ...map[string]bool) []Pass 
 		return append(passes, Pass{Try: all})
 	}
 
+	if exact {
+		names = slices.DeleteFunc(names, func(n string) bool {
+			return !slices.ContainsFunc(members, func(m map[string]bool) bool { return m[n] })
+		})
+	}
+
 	undeclared := make([]int, len(members))
 	for i, m := range members {
 		for _, n := range names {
@@ -46,6 +53,10 @@ func Passes(raw jsontext.Value, strict bool, members ...map[string]bool) []Pass 
 		try := make([]bool, len(members))
 		for i, u := range undeclared {
 			try[i] = u == n
+		}
+
+		if exact && n > 0 {
+			break
 		}
 
 		passes = append(passes, Pass{Try: try})

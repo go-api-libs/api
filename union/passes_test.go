@@ -2,7 +2,10 @@ package union_test
 
 import (
 	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"fmt"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/go-api-libs/api/union"
@@ -50,6 +53,48 @@ func TestChooseVariants_Lenient(t *testing.T) {
 
 		if _, err := union.ChooseVariants(jsontext.Value(tc.raw), tc.discriminator, variants, nil, true, true); err == nil {
 			t.Errorf("%s: strictly, want an error", tc.raw)
+		}
+	}
+}
+
+// Ignoring unknown members forgives nothing else: neither a value an enum does not list, nor two alternatives that fit.
+func TestChoose_IgnoreUnknown(t *testing.T) {
+	t.Parallel()
+
+	variants := []union.Variant{
+		{Members: map[string]bool{"by": true}},
+		{Members: map[string]bool{"by": true, "to": true}},
+		{Required: []string{"kind"}, Members: map[string]bool{"kind": true}, Enums: map[string][]string{"kind": {`"a"`}}},
+	}
+
+	for raw, want := range map[string]int{
+		`{"by":"x","to":"y","new":1}`: 1,
+		`{"kind":"a","new":1}`:        2,
+		`{"kind":"b"}`:                -1,
+		`{"by":"x"}`:                  -1,
+	} {
+		got, err := union.Choose(jsontext.Value(raw), "", variants, nil, true, false, true)
+		if want < 0 && err == nil || want >= 0 && (err != nil || !slices.Equal(got, []int{want})) {
+			t.Errorf("%s: chose %v, %v, want %d", raw, got, err, want)
+		}
+	}
+}
+
+func TestExact(t *testing.T) {
+	t.Parallel()
+
+	for name, tc := range map[string]struct {
+		opts          json.Options
+		strict, exact bool
+	}{
+		"by default":     {json.JoinOptions(), true, true},
+		"ignoring":       {union.IgnoreUnknown(), false, true},
+		"ignoring, last": {json.JoinOptions(json.RejectUnknownMembers(true), union.IgnoreUnknown()), false, true},
+		"lenient":        {json.RejectUnknownMembers(false), false, false},
+	} {
+		dec := jsontext.NewDecoder(strings.NewReader("{}"), tc.opts)
+		if strict, exact := union.Strict(dec), union.Exact(dec); strict != tc.strict || exact != tc.exact {
+			t.Errorf("%s: strict %v, exact %v", name, strict, exact)
 		}
 	}
 }

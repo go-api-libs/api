@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"testing"
 	"time"
 )
@@ -27,7 +28,7 @@ func TestRetryAfter(t *testing.T) {
 		{"", 0, false},
 		{"soon", 0, false},
 	} {
-		got, ok := retryAfter(tc.value, now)
+		got, ok := retryAfter(&http.Response{Header: http.Header{"Retry-After": {tc.value}}}, now)
 		if got != tc.want || ok != tc.ok {
 			t.Errorf("retryAfter(%q) = %v, %v; want %v, %v", tc.value, got, ok, tc.want, tc.ok)
 		}
@@ -45,6 +46,49 @@ func TestRetryAfterOfAnError(t *testing.T) {
 
 	if _, ok := RetryAfter(errors.New("no response")); ok {
 		t.Error("RetryAfter of an error without a response: ok")
+	}
+}
+
+// An API that has no call left until a time it names in X-Ratelimit-Reset, as GitHub, asks to wait until then. Nothing
+// is asked where the reset may mean something else, or the failure is no rate limit.
+func TestRateLimitReset(t *testing.T) {
+	now := time.Date(2026, 12, 18, 12, 0, 0, 0, time.UTC)
+	in := func(d time.Duration) string { return strconv.FormatInt(now.Add(d).Unix(), 10) }
+
+	for _, tc := range []struct {
+		name                         string
+		code                         int
+		retryAfter, remaining, reset string
+		want                         time.Duration
+		ok                           bool
+	}{
+		{"forbidden", http.StatusForbidden, "", "0", in(20 * time.Minute), 20 * time.Minute, true},
+		{"too many requests", http.StatusTooManyRequests, "", "0", in(time.Minute), time.Minute, true},
+		{"reset since", http.StatusForbidden, "", "0", in(-time.Second), 0, true},
+		{"Retry-After first", http.StatusForbidden, "60", "0", in(time.Hour), time.Minute, true},
+		{"calls left: no permission", http.StatusForbidden, "", "4999", in(time.Hour), 0, false},
+		{"remaining unsaid", http.StatusForbidden, "", "", in(time.Hour), 0, false},
+		{"reset unsaid", http.StatusTooManyRequests, "", "0", "", 0, false},
+		{"another failure", http.StatusNotFound, "", "0", in(time.Hour), 0, false},
+		{"the last call allowed", http.StatusOK, "", "0", in(time.Hour), 0, false},
+		{"seconds left", http.StatusTooManyRequests, "", "0", "3600", 0, false},
+		{"milliseconds", http.StatusTooManyRequests, "", "0", in(time.Hour) + "000", 0, false},
+		{"a fraction", http.StatusTooManyRequests, "", "0", in(time.Hour) + ".5", 0, false},
+		{"beyond any number", http.StatusTooManyRequests, "", "0", "99999999999999999999", 0, false},
+	} {
+		h := http.Header{}
+		for k, v := range map[string]string{
+			"Retry-After": tc.retryAfter, "x-ratelimit-remaining": tc.remaining, "x-ratelimit-reset": tc.reset,
+		} {
+			if v != "" {
+				h.Set(k, v)
+			}
+		}
+
+		got, ok := retryAfter(&http.Response{StatusCode: tc.code, Header: h}, now)
+		if got != tc.want || ok != tc.ok {
+			t.Errorf("%s: got %v, %v; want %v, %v", tc.name, got, ok, tc.want, tc.ok)
+		}
 	}
 }
 
